@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kling Motion Control Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css">
+  <style>
+    body { font-family: system-ui, sans-serif; }
+    .drop-zone {
+      transition: all 0.3s ease;
+    }
+    .drop-zone.dragover {
+      background-color: #1f2937;
+      border-color: #22c55e;
+      transform: scale(1.02);
+    }
+  </style>
+</head>
+<body class="bg-zinc-950 text-white min-h-screen">
+
+  <div class="max-w-5xl mx-auto px-6 py-10">
+    <div class="text-center mb-10">
+      <h1 class="text-4xl font-bold mb-2">
+        Kling AI <span class="text-green-500">Motion Control</span>
+      </h1>
+      <p class="text-gray-400">Reference Image + Motion Video = Professional AI Video</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <!-- Reference Image -->
+      <div>
+        <label class="block text-sm font-medium mb-3 text-gray-300">📸 Reference Image (Character)</label>
+        <div id="image-drop" 
+             class="drop-zone border-2 border-dashed border-gray-600 rounded-3xl h-80 flex flex-col items-center justify-center cursor-pointer hover:border-green-400">
+          <input type="file" id="image-input" accept="image/*" class="hidden">
+          <i class="fa-solid fa-image text-7xl text-green-400 mb-4"></i>
+          <p class="text-xl font-medium">Drop Image or Click to Upload</p>
+          <p class="text-sm text-gray-500 mt-2">JPG, PNG • Max 10MB</p>
+        </div>
+        <img id="image-preview" class="hidden mt-6 rounded-2xl shadow-2xl max-h-72 mx-auto w-full object-contain">
+      </div>
+
+      <!-- Motion Reference Video -->
+      <div>
+        <label class="block text-sm font-medium mb-3 text-gray-300">🎬 Motion Reference Video</label>
+        <div id="video-drop" 
+             class="drop-zone border-2 border-dashed border-gray-600 rounded-3xl h-80 flex flex-col items-center justify-center cursor-pointer hover:border-green-400">
+          <input type="file" id="video-input" accept="video/*" class="hidden">
+          <i class="fa-solid fa-film text-7xl text-green-400 mb-4"></i>
+          <p class="text-xl font-medium">Drop Video or Click to Upload</p>
+          <p class="text-sm text-gray-500 mt-2">MP4 • 3-30 seconds</p>
+        </div>
+        <video id="video-preview" controls class="hidden mt-6 rounded-2xl shadow-2xl w-full max-h-72"></video>
+      </div>
+    </div>
+
+    <!-- Prompt -->
+    <div class="mt-10">
+      <label class="block text-sm font-medium mb-3 text-gray-300">✍️ Prompt (Optional)</label>
+      <textarea id="prompt" rows="4"
+        class="w-full bg-zinc-900 border border-zinc-700 rounded-3xl p-6 text-lg focus:outline-none focus:border-green-500 resize-y"
+        placeholder="A beautiful girl dancing gracefully in a futuristic neon city at night..."></textarea>
+    </div>
+
+    <!-- Controls -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-10">
+      <div>
+        <label class="block text-xs uppercase tracking-widest text-gray-400 mb-2">Model</label>
+        <select id="model" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl p-4 text-lg">
+          <option value="kling-v2-6">Kling 2.6</option>
+          <option value="kling-v3">Kling 3.0 (Recommended)</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs uppercase tracking-widest text-gray-400 mb-2">Mode</label>
+        <select id="mode" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl p-4 text-lg">
+          <option value="pro">Pro Quality</option>
+          <option value="std">Standard</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs uppercase tracking-widest text-gray-400 mb-2">Orientation</label>
+        <select id="orientation" class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl p-4 text-lg">
+          <option value="image">From Image</option>
+          <option value="video">From Video</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Generate Button -->
+    <button onclick="startGeneration()" id="generate-btn"
+      class="mt-12 w-full py-7 text-2xl font-bold bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 rounded-3xl flex items-center justify-center gap-4 shadow-xl transition-all">
+      <i class="fa-solid fa-bolt-lightning"></i>
+      <span>GENERATE VIDEO</span>
+    </button>
+
+    <!-- Result Section -->
+    <div id="result-section" class="hidden mt-16">
+      <div class="flex items-center justify-center gap-3 mb-6">
+        <div class="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+        <p class="text-green-400 font-medium">Generation Complete</p>
+      </div>
+      <video id="result-video" controls autoplay class="w-full max-w-3xl mx-auto rounded-3xl shadow-2xl"></video>
+      <div class="text-center mt-6">
+        <a id="download-link" href="#" download class="inline-flex items-center gap-2 text-green-400 hover:text-green-300">
+          <i class="fa-solid fa-download"></i> Download Video
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let imageFile = null;
+    let videoFile = null;
+
+    // Tailwind script already included
+
+    function setupDropZone(dropId, inputId, previewId, isVideo = false) {
+      const drop = document.getElementById(dropId);
+      const input = document.getElementById(inputId);
+      const preview = document.getElementById(previewId);
+
+      drop.addEventListener('click', () => input.click());
+
+      drop.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        drop.classList.add('dragover');
+      });
+
+      drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+
+      drop.addEventListener('drop', (e) => {
+        e.preventDefault();
+        drop.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file) handleFile(file, preview, isVideo);
+      });
+
+      input.addEventListener('change', () => {
+        if (input.files[0]) handleFile(input.files[0], preview, isVideo);
+      });
+    }
+
+    function handleFile(file, previewElement, isVideo) {
+      if (isVideo) {
+        videoFile = file;
+        const url = URL.createObjectURL(file);
+        previewElement.src = url;
+      } else {
+        imageFile = file;
+        const url = URL.createObjectURL(file);
+        previewElement.src = url;
+      }
+      previewElement.classList.remove('hidden');
+    }
+
+    // Initialize drop zones
+    setupDropZone('image-drop', 'image-input', 'image-preview', false);
+    setupDropZone('video-drop', 'video-input', 'video-preview', true);
+
+    async function startGeneration() {
+      const btn = document.getElementById('generate-btn');
+      const originalText = btn.innerHTML;
+
+      if (!imageFile || !videoFile) {
+        alert("❌ দয়া করে Reference Image এবং Motion Video উভয়ই আপলোড করুন");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Generating... (30-90 seconds)`;
+
+      const formData = new FormData();
+      formData.append('image', imageFile);
+      formData.append('video', videoFile);
+      formData.append('prompt', document.getElementById('prompt').value.trim());
+      formData.append('model_name', document.getElementById('model').value);
+      formData.append('mode', document.getElementById('mode').value);
+      formData.append('character_orientation', document.getElementById('orientation').value);
+
+      try {
+        const response = await fetch('/generate', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await response.json();
+
+        if (data.success && data.video_url) {
+          document.getElementById('result-section').classList.remove('hidden');
+          const resultVideo = document.getElementById('result-video');
+          resultVideo.src = data.video_url;
+          document.getElementById('download-link').href = data.video_url;
+        } else {
+          alert("❌ Error: " + (data.error || "Failed to generate video"));
+        }
+      } catch (err) {
+        alert("❌ Network error. Server চলছে কিনা চেক করুন।");
+        console.error(err);
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = originalText;
+    }
+  </script>
+</body>
+</html>
